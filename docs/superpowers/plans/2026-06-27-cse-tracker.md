@@ -18,7 +18,8 @@
 - shadcn auto-generated components live in `frontend/src/components/ui/`
 - Custom components follow atomic design: `atoms/`, `molecules/`, `organisms/`, `templates/`
 - Path alias `@/` maps to `frontend/src/`
-- Run backend: `cd backend && uvicorn main:app --reload` (from `tide-tracker/` root)
+- Backend deps managed with `uv` — use `uv sync` to install, `uv run` to execute
+- Run backend: `cd backend && uv run uvicorn main:app --reload` (from `tide-tracker/` root)
 - Run frontend: `cd frontend && npm run dev` (from `tide-tracker/` root)
 
 ---
@@ -42,7 +43,7 @@ tide-tracker/
 │   │   ├── __init__.py
 │   │   ├── database.py
 │   │   └── models.py
-│   ├── requirements.txt
+│   ├── pyproject.toml
 │   └── .env.example
 ├── tests/
 │   ├── conftest.py
@@ -95,7 +96,7 @@ tide-tracker/
 ### Task 1: Backend Foundation — DB Layer
 
 **Files:**
-- Create: `backend/requirements.txt`
+- Create: `backend/pyproject.toml`
 - Create: `backend/.env.example`
 - Create: `backend/__init__.py` (empty)
 - Create: `backend/db/__init__.py` (empty)
@@ -115,27 +116,37 @@ tide-tracker/
   - `TradingDay` model with fields: `id`, `date`, `uploaded_at`, `transactions`
   - `Transaction` model with fields: `id`, `trading_day_id`, `type`, `code`, `company`, `closing_price`, `value_lkr`, `trading_day`
 
-- [ ] **Step 1: Create `backend/requirements.txt`**
+- [ ] **Step 1: Create `backend/pyproject.toml`**
 
-```
-fastapi==0.115.0
-uvicorn[standard]==0.32.0
-sqlalchemy==2.0.36
-pydantic==2.9.2
-httpx==0.27.2
-python-dotenv==1.0.1
-python-multipart==0.0.12
-pytest==8.3.3
+```toml
+[project]
+name = "tide-tracker-backend"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.115.0",
+    "uvicorn[standard]==0.32.0",
+    "sqlalchemy==2.0.36",
+    "pydantic==2.9.2",
+    "httpx==0.27.2",
+    "python-dotenv==1.0.1",
+    "python-multipart==0.0.12",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==8.3.3",
+]
 ```
 
-- [ ] **Step 2: Install backend dependencies**
+- [ ] **Step 2: Create the virtual environment and install dependencies**
 
 ```bash
 cd backend
-pip install -r requirements.txt
+uv sync
 ```
 
-Expected: packages install without error.
+Expected: uv creates `.venv/`, installs all deps including the dev group. Output ends with `Installed N packages`.
 
 - [ ] **Step 3: Create `backend/.env.example`**
 
@@ -146,12 +157,13 @@ OLLAMA_MODEL=minimax-m3
 DATABASE_PATH=../tide-tracker.db
 ```
 
-- [ ] **Step 4: Add `tide-tracker.db` and `.env` to `.gitignore`**
+- [ ] **Step 4: Add `tide-tracker.db`, `.env`, and `.venv/` to `.gitignore`**
 
-Open `.gitignore` and add these two lines anywhere:
+Open `.gitignore` and add these lines anywhere:
 ```
 tide-tracker.db
 .env
+.venv/
 ```
 
 - [ ] **Step 5: Write the failing test for DB table creation**
@@ -216,7 +228,7 @@ def test_tables_created(client):
 
 ```bash
 cd D:/Projects/tide-tracker
-pytest tests/test_db.py -v
+uv run pytest tests/test_db.py -v
 ```
 
 Expected: `ImportError` or `ModuleNotFoundError` — modules don't exist yet.
@@ -318,7 +330,7 @@ app.add_middleware(
 
 ```bash
 cd D:/Projects/tide-tracker
-pytest tests/test_db.py -v
+uv run pytest tests/test_db.py -v
 ```
 
 Expected: `PASSED` — `trading_days` and `transactions` tables exist.
@@ -327,7 +339,7 @@ Expected: `PASSED` — `trading_days` and `transactions` tables exist.
 
 ```bash
 git add backend/ tests/ .gitignore
-git commit -m "feat: backend foundation — DB models and FastAPI app scaffold"
+git commit -m "feat: backend foundation — DB models and FastAPI app scaffold with uv"
 ```
 
 ---
@@ -405,7 +417,7 @@ def test_extraction_preview_buy_sell_counts():
 - [ ] **Step 2: Run tests to confirm they fail**
 
 ```bash
-pytest tests/test_schemas.py -v
+uv run pytest tests/test_schemas.py -v
 ```
 
 Expected: `ImportError: cannot import name 'TransactionItem' from 'backend.schemas'`
@@ -490,7 +502,7 @@ class StockTimeSeriesResponse(BaseModel):
 - [ ] **Step 4: Run tests to confirm they pass**
 
 ```bash
-pytest tests/test_schemas.py -v
+uv run pytest tests/test_schemas.py -v
 ```
 
 Expected: all 4 tests `PASSED`.
@@ -579,7 +591,7 @@ def test_parse_coerces_numeric_strings():
 - [ ] **Step 2: Run tests to confirm they fail**
 
 ```bash
-pytest tests/test_extractor.py -v
+uv run pytest tests/test_extractor.py -v
 ```
 
 Expected: `ImportError` — module doesn't exist yet.
@@ -675,7 +687,7 @@ async def call_vision_api(image_bytes: bytes, prompt: str) -> str:
 - [ ] **Step 5: Run tests to confirm they pass**
 
 ```bash
-pytest tests/test_extractor.py -v
+uv run pytest tests/test_extractor.py -v
 ```
 
 Expected: all 6 tests `PASSED`.
@@ -794,7 +806,7 @@ def test_confirm_returns_409_on_duplicate_date(client):
 - [ ] **Step 2: Run tests to confirm they fail**
 
 ```bash
-pytest tests/test_upload.py -v
+uv run pytest tests/test_upload.py -v
 ```
 
 Expected: 404 for all endpoints — routes don't exist yet.
@@ -917,7 +929,7 @@ app.include_router(upload.router)
 - [ ] **Step 5: Run tests to confirm they pass**
 
 ```bash
-pytest tests/test_upload.py -v
+uv run pytest tests/test_upload.py -v
 ```
 
 Expected: all 6 tests `PASSED`.
@@ -1044,7 +1056,7 @@ def test_get_stock_404_for_unknown_code(client):
 - [ ] **Step 2: Run tests to confirm they fail**
 
 ```bash
-pytest tests/test_data.py -v
+uv run pytest tests/test_data.py -v
 ```
 
 Expected: 404 for all data endpoints — routes not registered yet.
@@ -1203,7 +1215,7 @@ app.include_router(data.router)
 - [ ] **Step 5: Run tests to confirm they pass**
 
 ```bash
-pytest tests/ -v
+uv run pytest tests/ -v
 ```
 
 Expected: all tests across all test files `PASSED`.
@@ -1237,23 +1249,23 @@ git commit -m "feat: data endpoints — days, day detail, stocks, stock time ser
 
 Run from `D:/Projects/tide-tracker/`:
 ```bash
-npm create vite@latest frontend -- --template react-ts
+npm create vite@6.3.5 frontend -- --template react-ts
 cd frontend
 npm install
 ```
 
-- [ ] **Step 2: Install runtime dependencies**
+- [ ] **Step 2: Install runtime dependencies (exact versions)**
 
 ```bash
 cd frontend
-npm install react-router-dom recharts date-fns lucide-react
+npm install --save-exact react-router-dom@6.26.2 recharts@2.13.3 date-fns@3.6.0 lucide-react@0.441.0
 ```
 
-- [ ] **Step 3: Install dev dependencies**
+- [ ] **Step 3: Install dev dependencies (exact versions)**
 
 ```bash
 cd frontend
-npm install -D vitest @vitejs/plugin-react @testing-library/react @testing-library/user-event @testing-library/jest-dom jsdom
+npm install --save-exact -D vitest@2.1.2 @vitejs/plugin-react@4.3.2 @testing-library/react@16.0.1 @testing-library/user-event@14.5.2 @testing-library/jest-dom@6.5.0 jsdom@25.0.1
 ```
 
 - [ ] **Step 4: Initialise shadcn/ui**
@@ -2758,7 +2770,7 @@ Start the backend:
 ```bash
 cd D:/Projects/tide-tracker/backend
 # Create .env from .env.example and fill in your OLLAMA_API_URL etc.
-uvicorn main:app --reload
+uv run uvicorn main:app --reload
 ```
 
 Start the frontend:
