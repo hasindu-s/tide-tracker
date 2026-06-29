@@ -6,6 +6,7 @@ load_dotenv()
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from db.database import Base, engine
+from db import models  # noqa: F401 — register ORM models with Base.metadata
 
 Base.metadata.create_all(bind=engine)
 
