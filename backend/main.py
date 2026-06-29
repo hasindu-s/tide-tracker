@@ -6,7 +6,7 @@ load_dotenv()
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from db.database import Base, engine
-from db import models  # noqa: F401 — register ORM models with Base.metadata
+from routers import upload
 
 Base.metadata.create_all(bind=engine)
 
@@ -18,3 +18,5 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(upload.router)
