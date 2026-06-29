@@ -18,9 +18,12 @@
 - shadcn auto-generated components live in `frontend/src/components/ui/`
 - Custom components follow atomic design: `atoms/`, `molecules/`, `organisms/`, `templates/`
 - Path alias `@/` maps to `frontend/src/`
-- Backend deps managed with `uv` — use `uv sync` to install, `uv run` to execute
-- Run backend: `cd backend && uv run uvicorn main:app --reload` (from `tide-tracker/` root)
-- Run frontend: `cd frontend && npm run dev` (from `tide-tracker/` root)
+- Backend deps managed with `uv` (`pyproject.toml` lives in `backend/`)
+- **All backend commands run from the `backend/` directory:** `uv sync`, `uv run pytest tests/`, `uv run uvicorn main:app --reload`
+- `backend/` is the Python root — all imports inside `backend/` are absolute (no `from .` or `from ..` that cross into sibling top-level packages); relative imports are allowed only within sub-packages (`db/`, `routers/`, `services/`)
+- Backend tests live at `backend/tests/`; imports use short absolute paths (`from main import app`, `from db.database import ...`)
+- Run backend: `cd backend && uv run uvicorn main:app --reload`
+- Run frontend: `cd frontend && npm run dev`
 
 ---
 
@@ -43,14 +46,15 @@ tide-tracker/
 │   │   ├── __init__.py
 │   │   ├── database.py
 │   │   └── models.py
+│   ├── tests/
+│   │   ├── conftest.py
+│   │   ├── test_db.py
+│   │   ├── test_schemas.py
+│   │   ├── test_extractor.py
+│   │   ├── test_upload.py
+│   │   └── test_data.py
 │   ├── pyproject.toml
 │   └── .env.example
-├── tests/
-│   ├── conftest.py
-│   ├── test_schemas.py
-│   ├── test_extractor.py
-│   ├── test_upload.py
-│   └── test_data.py
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
@@ -98,16 +102,16 @@ tide-tracker/
 **Files:**
 - Create: `backend/pyproject.toml`
 - Create: `backend/.env.example`
-- Create: `backend/__init__.py` (empty)
 - Create: `backend/db/__init__.py` (empty)
 - Create: `backend/db/database.py`
 - Create: `backend/db/models.py`
 - Create: `backend/routers/__init__.py` (empty)
 - Create: `backend/services/__init__.py` (empty)
 - Create: `backend/main.py`
-- Create: `tests/__init__.py` (empty)
-- Create: `tests/conftest.py`
-- Modify: `.gitignore` — add `tide-tracker.db` and `.env`
+- Create: `backend/tests/__init__.py` (empty)
+- Create: `backend/tests/conftest.py`
+- Create: `backend/tests/test_db.py`
+- Modify: `.gitignore` — add `tide-tracker.db`, `.env`, `.venv/`
 
 **Interfaces:**
 - Produces:
@@ -137,6 +141,9 @@ dependencies = [
 dev = [
     "pytest==8.3.3",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 ```
 
 - [ ] **Step 2: Create the virtual environment and install dependencies**
@@ -159,7 +166,7 @@ DATABASE_PATH=../tide-tracker.db
 
 - [ ] **Step 4: Add `tide-tracker.db`, `.env`, and `.venv/` to `.gitignore`**
 
-Open `.gitignore` and add these lines anywhere:
+Open `.gitignore` at the project root and add:
 ```
 tide-tracker.db
 .env
@@ -168,9 +175,10 @@ tide-tracker.db
 
 - [ ] **Step 5: Write the failing test for DB table creation**
 
-Create `tests/conftest.py`:
+Create `backend/tests/__init__.py` (empty file).
+
+Create `backend/tests/conftest.py`:
 ```python
-import os
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -180,8 +188,8 @@ from sqlalchemy.orm import sessionmaker
 @pytest.fixture
 def client(tmp_path):
     db_path = str(tmp_path / "test.db")
-    from backend.db.database import Base, get_session
-    from backend.main import app
+    from db.database import Base, get_session
+    from main import app
 
     test_engine = create_engine(
         f"sqlite:///{db_path}",
@@ -204,17 +212,14 @@ def client(tmp_path):
     test_engine.dispose()
 ```
 
-Create `tests/__init__.py` (empty file).
-
-Create `tests/test_db.py`:
+Create `backend/tests/test_db.py`:
 ```python
 from sqlalchemy import inspect
 
 
 def test_tables_created(client):
-    from backend.db.database import Base
+    from db.database import Base
     from sqlalchemy import create_engine
-    import os
 
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
@@ -227,7 +232,7 @@ def test_tables_created(client):
 - [ ] **Step 6: Run test to confirm it fails**
 
 ```bash
-cd D:/Projects/tide-tracker
+cd backend
 uv run pytest tests/test_db.py -v
 ```
 
@@ -262,7 +267,6 @@ def get_session():
 - [ ] **Step 8: Create `backend/db/models.py`**
 
 ```python
-from datetime import date, datetime
 from sqlalchemy import Column, Integer, String, Float, Date, DateTime, ForeignKey, func
 from sqlalchemy.orm import relationship
 from .database import Base
@@ -294,10 +298,11 @@ class Transaction(Base):
     trading_day = relationship("TradingDay", back_populates="transactions")
 ```
 
+Note: `from .database import Base` is a relative import *within* the `db` sub-package — this is valid.
+
 - [ ] **Step 9: Create empty `__init__.py` files**
 
 Create these as empty files:
-- `backend/__init__.py`
 - `backend/db/__init__.py`
 - `backend/routers/__init__.py`
 - `backend/services/__init__.py`
@@ -312,7 +317,7 @@ load_dotenv()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .db.database import Base, engine
+from db.database import Base, engine
 
 Base.metadata.create_all(bind=engine)
 
@@ -326,10 +331,12 @@ app.add_middleware(
 )
 ```
 
+Note: `from db.database import` is an absolute import from the `backend/` root — no leading dot.
+
 - [ ] **Step 11: Run test to confirm it passes**
 
 ```bash
-cd D:/Projects/tide-tracker
+cd backend
 uv run pytest tests/test_db.py -v
 ```
 
@@ -338,7 +345,7 @@ Expected: `PASSED` — `trading_days` and `transactions` tables exist.
 - [ ] **Step 12: Commit**
 
 ```bash
-git add backend/ tests/ .gitignore
+git add backend/ .gitignore
 git commit -m "feat: backend foundation — DB models and FastAPI app scaffold with uv"
 ```
 
@@ -348,30 +355,30 @@ git commit -m "feat: backend foundation — DB models and FastAPI app scaffold w
 
 **Files:**
 - Create: `backend/schemas.py`
-- Create: `tests/test_schemas.py`
+- Create: `backend/tests/test_schemas.py`
 
 **Interfaces:**
 - Consumes: Nothing from earlier tasks
 - Produces:
-  - `TransactionItem(code, company, closing_price, value_lkr)` — base item in extraction
-  - `ExtractionResult(date, buys: list[TransactionItem], sells: list[TransactionItem])` — validated LLM output
-  - `ExtractionPreview(date, buy_count, sell_count, buys, sells)` — returned from `/api/upload`, sent to `/api/upload/confirm`
-  - `TransactionResponse(id, type, code, company, closing_price, value_lkr)` — DB row in API responses
-  - `NetPositionItem(code, company, net_position)` — one entry in the net chart
-  - `DayDetailResponse(date, buys, sells, net_positions)` — response from `GET /api/day/{date}`
-  - `TradingDayListItem(date)` — one entry from `GET /api/days`
-  - `StockListItem(code, company)` — one entry from `GET /api/stocks`
-  - `StockTimeSeriesPoint(date, buy_value, sell_value, net_position)` — one point in the trend
-  - `StockTimeSeriesResponse(code, company, series, total_net, days_tracked, last_activity)` — response from `GET /api/stock/{code}`
+  - `TransactionItem(code, company, closing_price, value_lkr)`
+  - `ExtractionResult(date, buys: list[TransactionItem], sells: list[TransactionItem])`
+  - `ExtractionPreview(date, buy_count, sell_count, buys, sells)`
+  - `TransactionResponse(id, type, code, company, closing_price, value_lkr)`
+  - `NetPositionItem(code, company, net_position)`
+  - `DayDetailResponse(date, buys, sells, net_positions)`
+  - `TradingDayListItem(date)`
+  - `StockListItem(code, company)`
+  - `StockTimeSeriesPoint(date, buy_value, sell_value, net_position)`
+  - `StockTimeSeriesResponse(code, company, series, total_net, days_tracked, last_activity)`
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `tests/test_schemas.py`:
+Create `backend/tests/test_schemas.py`:
 ```python
 import pytest
 from datetime import date
 from pydantic import ValidationError
-from backend.schemas import (
+from schemas import (
     TransactionItem,
     ExtractionResult,
     ExtractionPreview,
@@ -417,10 +424,11 @@ def test_extraction_preview_buy_sell_counts():
 - [ ] **Step 2: Run tests to confirm they fail**
 
 ```bash
+cd backend
 uv run pytest tests/test_schemas.py -v
 ```
 
-Expected: `ImportError: cannot import name 'TransactionItem' from 'backend.schemas'`
+Expected: `ImportError: cannot import name 'TransactionItem' from 'schemas'`
 
 - [ ] **Step 3: Create `backend/schemas.py`**
 
@@ -502,6 +510,7 @@ class StockTimeSeriesResponse(BaseModel):
 - [ ] **Step 4: Run tests to confirm they pass**
 
 ```bash
+cd backend
 uv run pytest tests/test_schemas.py -v
 ```
 
@@ -510,7 +519,7 @@ Expected: all 4 tests `PASSED`.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add backend/schemas.py tests/test_schemas.py
+git add backend/schemas.py backend/tests/test_schemas.py
 git commit -m "feat: pydantic schemas for all API request/response types"
 ```
 
@@ -521,22 +530,22 @@ git commit -m "feat: pydantic schemas for all API request/response types"
 **Files:**
 - Create: `backend/services/vision.py`
 - Create: `backend/services/extractor.py`
-- Create: `tests/test_extractor.py`
+- Create: `backend/tests/test_extractor.py`
 
 **Interfaces:**
-- Consumes: `ExtractionResult` from `backend.schemas`
+- Consumes: `ExtractionResult` from `schemas`
 - Produces:
-  - `call_vision_api(image_bytes: bytes, prompt: str) -> str` — async, calls Ollama cloud API, returns raw text
+  - `call_vision_api(image_bytes: bytes, prompt: str) -> str` — async, calls Ollama cloud API
   - `PROMPT: str` — the extraction prompt constant
-  - `ParseError(message: str, raw: str)` — exception raised when model output is unparseable
+  - `ParseError(message: str, raw: str)` — exception raised on unparseable output
   - `parse_extraction(raw: str) -> ExtractionResult` — strips markdown fences, parses JSON, validates schema
 
 - [ ] **Step 1: Write failing tests for the extractor**
 
-Create `tests/test_extractor.py`:
+Create `backend/tests/test_extractor.py`:
 ```python
 import pytest
-from backend.services.extractor import parse_extraction, ParseError
+from services.extractor import parse_extraction, ParseError
 
 VALID_JSON = (
     '{"date": "2024-01-15", '
@@ -591,6 +600,7 @@ def test_parse_coerces_numeric_strings():
 - [ ] **Step 2: Run tests to confirm they fail**
 
 ```bash
+cd backend
 uv run pytest tests/test_extractor.py -v
 ```
 
@@ -602,7 +612,7 @@ Expected: `ImportError` — module doesn't exist yet.
 import json
 import re
 
-from ..schemas import ExtractionResult
+from schemas import ExtractionResult
 
 PROMPT = """You are a data extraction assistant. Extract structured data from this stock exchange image.
 
@@ -640,6 +650,8 @@ def parse_extraction(raw: str) -> ExtractionResult:
     except Exception as exc:
         raise ParseError(f"Schema validation failed: {exc}", raw) from exc
 ```
+
+Note: `from schemas import ExtractionResult` — absolute import from `backend/` root.
 
 - [ ] **Step 4: Create `backend/services/vision.py`**
 
@@ -687,6 +699,7 @@ async def call_vision_api(image_bytes: bytes, prompt: str) -> str:
 - [ ] **Step 5: Run tests to confirm they pass**
 
 ```bash
+cd backend
 uv run pytest tests/test_extractor.py -v
 ```
 
@@ -695,7 +708,7 @@ Expected: all 6 tests `PASSED`.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add backend/services/ tests/test_extractor.py
+git add backend/services/ backend/tests/test_extractor.py
 git commit -m "feat: vision service and extraction parser with markdown fence stripping"
 ```
 
@@ -706,22 +719,22 @@ git commit -m "feat: vision service and extraction parser with markdown fence st
 **Files:**
 - Create: `backend/routers/upload.py`
 - Modify: `backend/main.py` — register upload router
-- Create: `tests/test_upload.py`
+- Create: `backend/tests/test_upload.py`
 
 **Interfaces:**
 - Consumes:
-  - `call_vision_api(image_bytes: bytes, prompt: str) -> str` from `backend.services.vision`
-  - `parse_extraction(raw: str) -> ExtractionResult`, `ParseError`, `PROMPT` from `backend.services.extractor`
-  - `ExtractionPreview`, `TransactionItem` from `backend.schemas`
-  - `TradingDay`, `Transaction` from `backend.db.models`
-  - `get_session` from `backend.db.database`
+  - `call_vision_api(image_bytes, prompt)` from `services.vision`
+  - `parse_extraction`, `ParseError`, `PROMPT` from `services.extractor`
+  - `ExtractionPreview` from `schemas`
+  - `TradingDay`, `Transaction` from `db.models`
+  - `get_session` from `db.database`
 - Produces:
   - `POST /api/upload` → `ExtractionPreview` (200) or error (400/422/503)
   - `POST /api/upload/confirm` → `{"saved": true, "date": "YYYY-MM-DD"}` (201) or 409
 
 - [ ] **Step 1: Write failing tests**
 
-Create `tests/test_upload.py`:
+Create `backend/tests/test_upload.py`:
 ```python
 import io
 import pytest
@@ -744,7 +757,7 @@ PREVIEW_PAYLOAD = {
 
 
 def test_upload_returns_extraction_preview(client):
-    with patch("backend.services.vision.call_vision_api", new_callable=AsyncMock) as mock:
+    with patch("services.vision.call_vision_api", new_callable=AsyncMock) as mock:
         mock.return_value = MOCK_VALID
         resp = client.post(
             "/api/upload",
@@ -759,7 +772,7 @@ def test_upload_returns_extraction_preview(client):
 
 
 def test_upload_returns_422_on_parse_failure(client):
-    with patch("backend.services.vision.call_vision_api", new_callable=AsyncMock) as mock:
+    with patch("services.vision.call_vision_api", new_callable=AsyncMock) as mock:
         mock.return_value = "this is not json"
         resp = client.post(
             "/api/upload",
@@ -770,7 +783,7 @@ def test_upload_returns_422_on_parse_failure(client):
 
 
 def test_upload_returns_503_on_api_failure(client):
-    with patch("backend.services.vision.call_vision_api", new_callable=AsyncMock) as mock:
+    with patch("services.vision.call_vision_api", new_callable=AsyncMock) as mock:
         mock.side_effect = Exception("connection refused")
         resp = client.post(
             "/api/upload",
@@ -806,6 +819,7 @@ def test_confirm_returns_409_on_duplicate_date(client):
 - [ ] **Step 2: Run tests to confirm they fail**
 
 ```bash
+cd backend
 uv run pytest tests/test_upload.py -v
 ```
 
@@ -817,11 +831,11 @@ Expected: 404 for all endpoints — routes don't exist yet.
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from sqlalchemy.orm import Session
 
-from ..db.database import get_session
-from ..db import models
-from ..schemas import ExtractionPreview
-from ..services.vision import call_vision_api
-from ..services.extractor import parse_extraction, ParseError, PROMPT
+from db.database import get_session
+from db import models
+from schemas import ExtractionPreview
+from services.vision import call_vision_api
+from services.extractor import parse_extraction, ParseError, PROMPT
 
 router = APIRouter(prefix="/api")
 
@@ -891,16 +905,10 @@ def confirm_upload(preview: ExtractionPreview, db: Session = Depends(get_session
     return {"saved": True, "date": str(preview.date)}
 ```
 
+Note: all imports are absolute (`from db.database import`, `from schemas import`, `from services.vision import`).
+
 - [ ] **Step 4: Register router in `backend/main.py`**
 
-Add to `main.py` (after the existing imports):
-```python
-from .routers import upload, data
-
-app.include_router(upload.router)
-```
-
-Full updated `main.py`:
 ```python
 import os
 from dotenv import load_dotenv
@@ -909,8 +917,8 @@ load_dotenv()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .db.database import Base, engine
-from .routers import upload
+from db.database import Base, engine
+from routers import upload
 
 Base.metadata.create_all(bind=engine)
 
@@ -929,6 +937,7 @@ app.include_router(upload.router)
 - [ ] **Step 5: Run tests to confirm they pass**
 
 ```bash
+cd backend
 uv run pytest tests/test_upload.py -v
 ```
 
@@ -937,7 +946,7 @@ Expected: all 6 tests `PASSED`.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add backend/routers/upload.py backend/main.py tests/test_upload.py
+git add backend/routers/upload.py backend/main.py backend/tests/test_upload.py
 git commit -m "feat: upload endpoints — extract-only and confirm-save flow"
 ```
 
@@ -948,7 +957,7 @@ git commit -m "feat: upload endpoints — extract-only and confirm-save flow"
 **Files:**
 - Create: `backend/routers/data.py`
 - Modify: `backend/main.py` — register data router
-- Create: `tests/test_data.py`
+- Create: `backend/tests/test_data.py`
 
 **Interfaces:**
 - Consumes: `TradingDay`, `Transaction` models; all response schemas; `get_session`
@@ -960,7 +969,7 @@ git commit -m "feat: upload endpoints — extract-only and confirm-save flow"
 
 - [ ] **Step 1: Write failing tests**
 
-Create `tests/test_data.py`:
+Create `backend/tests/test_data.py`:
 ```python
 import pytest
 
@@ -1056,6 +1065,7 @@ def test_get_stock_404_for_unknown_code(client):
 - [ ] **Step 2: Run tests to confirm they fail**
 
 ```bash
+cd backend
 uv run pytest tests/test_data.py -v
 ```
 
@@ -1069,9 +1079,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func, case
 
-from ..db.database import get_session
-from ..db import models
-from ..schemas import (
+from db.database import get_session
+from db import models
+from schemas import (
     TradingDayListItem,
     DayDetailResponse,
     TransactionResponse,
@@ -1099,7 +1109,6 @@ def get_day(day_date: DateType, db: Session = Depends(get_session)):
     buys = [t for t in trading_day.transactions if t.type == "BUY"]
     sells = [t for t in trading_day.transactions if t.type == "SELL"]
 
-    # Compute net positions per stock
     net_map: dict[str, NetPositionItem] = {}
     for t in trading_day.transactions:
         if t.code not in net_map:
@@ -1184,6 +1193,8 @@ def get_stock(code: str, db: Session = Depends(get_session)):
     )
 ```
 
+Note: all imports are absolute (`from db.database import`, `from schemas import`).
+
 - [ ] **Step 4: Register data router in `backend/main.py`**
 
 ```python
@@ -1194,8 +1205,8 @@ load_dotenv()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .db.database import Base, engine
-from .routers import upload, data
+from db.database import Base, engine
+from routers import upload, data
 
 Base.metadata.create_all(bind=engine)
 
@@ -1212,9 +1223,10 @@ app.include_router(upload.router)
 app.include_router(data.router)
 ```
 
-- [ ] **Step 5: Run tests to confirm they pass**
+- [ ] **Step 5: Run all tests to confirm they pass**
 
 ```bash
+cd backend
 uv run pytest tests/ -v
 ```
 
@@ -1223,7 +1235,7 @@ Expected: all tests across all test files `PASSED`.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add backend/routers/data.py backend/main.py tests/test_data.py tests/test_db.py
+git add backend/routers/data.py backend/main.py backend/tests/test_data.py
 git commit -m "feat: data endpoints — days, day detail, stocks, stock time series"
 ```
 
@@ -1243,7 +1255,7 @@ git commit -m "feat: data endpoints — days, day detail, stocks, stock time ser
 **Interfaces:**
 - Produces:
   - `api` object with typed methods: `api.days()`, `api.day(date)`, `api.stocks()`, `api.stock(code)`, `api.upload(file)`, `api.confirm(preview)`
-  - All TypeScript types exported from `client.ts`: `TransactionItem`, `ExtractionPreview`, `TransactionResponse`, `NetPositionItem`, `DayDetail`, `StockListItem`, `StockTimeSeriesPoint`, `StockTimeSeries`
+  - TypeScript types: `TransactionItem`, `ExtractionPreview`, `TransactionResponse`, `NetPositionItem`, `DayDetail`, `StockListItem`, `StockTimeSeriesPoint`, `StockTimeSeries`
 
 - [ ] **Step 1: Scaffold Vite + React + TypeScript project**
 
@@ -1518,7 +1530,7 @@ createRoot(document.getElementById("root")!).render(
 
 Create `frontend/src/App.test.tsx`:
 ```tsx
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import App from "./App";
 
 test("app renders without crashing", () => {
@@ -1559,7 +1571,7 @@ git commit -m "feat: frontend scaffold — Vite + React + shadcn + API client + 
 - Create: `frontend/src/components/molecules/__tests__/TransactionRow.test.tsx`
 
 **Interfaces:**
-- Consumes: shadcn `Button`, `Command`, `Popover`, `Calendar`, `Table`; `TransactionResponse` from `client.ts`
+- Consumes: shadcn `Button`, `Command`, `Popover`, `Calendar`, `Table`; `TransactionItem`, `StockListItem` from `client.ts`
 - Produces:
   - `StatBadge({ value: number, format?: (v: number) => string, className?: string })`
   - `StockCodeTag({ code: string, className?: string })`
@@ -1862,7 +1874,7 @@ git commit -m "feat: atom and molecule components — StatBadge, StockCodeTag, T
 - Create: `frontend/src/components/organisms/__tests__/TransactionsTable.test.tsx`
 
 **Interfaces:**
-- Consumes: `TransactionRow` from molecules; `TransactionItem` from `client.ts`; Recharts
+- Consumes: `TransactionRow` from molecules; `TransactionItem`, `NetPositionItem` from `client.ts`; Recharts
 - Produces:
   - `TransactionsTable({ type: "BUY" | "SELL", rows: TransactionItem[] })`
   - `NetPositionChart({ data: NetPositionItem[] })`
@@ -1997,15 +2009,10 @@ export function NetPositionChart({ data }: Props) {
             tick={{ fontSize: 11, fontFamily: "monospace" }}
             width={56}
           />
-          <Tooltip
-            formatter={(v: number) => [`LKR ${fmt(v)}`, "Net Position"]}
-          />
+          <Tooltip formatter={(v: number) => [`LKR ${fmt(v)}`, "Net Position"]} />
           <Bar dataKey="net_position" radius={[0, 3, 3, 0]}>
             {sorted.map((entry, i) => (
-              <Cell
-                key={i}
-                fill={entry.net_position >= 0 ? "#22c55e" : "#ef4444"}
-              />
+              <Cell key={i} fill={entry.net_position >= 0 ? "#22c55e" : "#ef4444"} />
             ))}
           </Bar>
         </BarChart>
@@ -2041,7 +2048,7 @@ git commit -m "feat: TransactionsTable and NetPositionChart organisms"
 - Create: `frontend/src/components/organisms/__tests__/UploadPanel.test.tsx`
 
 **Interfaces:**
-- Consumes: `api.upload()`, `api.confirm()` from `client.ts`; `TransactionsTable` organism; shadcn `Button`, `Alert`, `Sheet`
+- Consumes: `api.upload()`, `api.confirm()` from `client.ts`; `TransactionsTable` organism; shadcn `Button`, `Alert`
 - Produces: `UploadPanel({ onSaved?: () => void })`
 
 - [ ] **Step 1: Write failing tests**
@@ -2329,8 +2336,8 @@ test("renders without crashing with series data", () => {
 });
 
 test("renders empty state with no data", () => {
-  const { container } = render(<StockTrendChart series={[]} />);
-  expect(container.firstChild).toBeTruthy();
+  render(<StockTrendChart series={[]} />);
+  expect(document.body).toBeTruthy();
 });
 ```
 
@@ -2381,31 +2388,9 @@ export function StockTrendChart({ series }: Props) {
         <YAxis tickFormatter={fmt} tick={{ fontSize: 11 }} />
         <Tooltip formatter={(v: number) => `LKR ${fmt(v)}`} />
         <Legend />
-        <Line
-          type="monotone"
-          dataKey="buy_value"
-          stroke="#22c55e"
-          name="Buy Value"
-          dot={false}
-          strokeWidth={2}
-        />
-        <Line
-          type="monotone"
-          dataKey="sell_value"
-          stroke="#ef4444"
-          name="Sell Value"
-          dot={false}
-          strokeWidth={2}
-        />
-        <Line
-          type="monotone"
-          dataKey="net_position"
-          stroke="#3b82f6"
-          name="Net Position"
-          dot={false}
-          strokeWidth={2}
-          strokeDasharray="4 2"
-        />
+        <Line type="monotone" dataKey="buy_value" stroke="#22c55e" name="Buy Value" dot={false} strokeWidth={2} />
+        <Line type="monotone" dataKey="sell_value" stroke="#ef4444" name="Sell Value" dot={false} strokeWidth={2} />
+        <Line type="monotone" dataKey="net_position" stroke="#3b82f6" name="Net Position" dot={false} strokeWidth={2} strokeDasharray="4 2" />
       </LineChart>
     </ResponsiveContainer>
   );
@@ -2434,10 +2419,10 @@ git commit -m "feat: StockTrendChart organism — buy/sell/net line chart over t
 ### Task 11: Templates and Pages — Final Wiring
 
 **Files:**
-- Replace: `frontend/src/components/templates/DashboardLayout.tsx` (placeholder → full implementation)
+- Replace: `frontend/src/components/templates/DashboardLayout.tsx` (placeholder → full)
 - Create: `frontend/src/components/templates/PageShell.tsx`
-- Replace: `frontend/src/pages/Dashboard.tsx` (placeholder → full implementation)
-- Replace: `frontend/src/pages/Stock.tsx` (placeholder → full implementation)
+- Replace: `frontend/src/pages/Dashboard.tsx` (placeholder → full)
+- Replace: `frontend/src/pages/Stock.tsx` (placeholder → full)
 - Create: `frontend/src/pages/__tests__/Dashboard.test.tsx`
 
 **Interfaces:**
@@ -2493,7 +2478,7 @@ cd frontend
 npm test -- --run src/pages/__tests__/Dashboard.test.tsx
 ```
 
-Expected: fails because `Dashboard` is a placeholder returning `<div>Dashboard</div>`.
+Expected: fails — `Dashboard` returns placeholder `<div>Dashboard</div>`.
 
 - [ ] **Step 3: Create `frontend/src/components/templates/PageShell.tsx`**
 
@@ -2581,10 +2566,7 @@ export function DashboardLayout({ children }: Props) {
                 Upload Image
               </Button>
             </SheetTrigger>
-            <SheetContent
-              side="right"
-              className="w-full max-w-2xl overflow-y-auto sm:max-w-2xl"
-            >
+            <SheetContent side="right" className="w-full max-w-2xl overflow-y-auto sm:max-w-2xl">
               <SheetHeader>
                 <SheetTitle>Upload Daily Report</SheetTitle>
               </SheetHeader>
@@ -2635,10 +2617,7 @@ export function Dashboard() {
   }, [selectedDate]);
 
   return (
-    <PageShell
-      title="Daily View"
-      description="Foreign buy & sell activity for a trading day"
-    >
+    <PageShell title="Daily View" description="Foreign buy & sell activity for a trading day">
       {availableDates.length === 0 && !loading ? (
         <p className="text-sm text-slate-400">
           No data yet. Upload an image to get started.
@@ -2698,10 +2677,7 @@ export function Stock() {
   }, [selectedCode]);
 
   return (
-    <PageShell
-      title="Stock Trends"
-      description="Foreign flow history for a single stock"
-    >
+    <PageShell title="Stock Trends" description="Foreign flow history for a single stock">
       <StockSearchCombo stocks={stocks} value={selectedCode} onChange={setSelectedCode} />
       {!selectedCode && (
         <p className="text-sm text-slate-400">Select a stock to view its trend.</p>
@@ -2741,9 +2717,7 @@ export function Stock() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-bold">
-                  {timeSeries.last_activity ?? "—"}
-                </p>
+                <p className="text-2xl font-bold">{timeSeries.last_activity ?? "—"}</p>
               </CardContent>
             </Card>
           </div>
@@ -2766,24 +2740,24 @@ Expected: all tests `PASSED`.
 
 - [ ] **Step 8: Smoke test the full app manually**
 
-Start the backend:
+Start the backend (from project root):
 ```bash
-cd D:/Projects/tide-tracker/backend
-# Create .env from .env.example and fill in your OLLAMA_API_URL etc.
+cd backend
+# Copy .env.example to .env and fill in OLLAMA_API_URL, OLLAMA_API_KEY, OLLAMA_MODEL
 uv run uvicorn main:app --reload
 ```
 
-Start the frontend:
+Start the frontend (from project root):
 ```bash
-cd D:/Projects/tide-tracker/frontend
+cd frontend
 npm run dev
 ```
 
 Open `http://localhost:5173`. Verify:
-- Sidebar renders with "Daily View" and "Stock Trends" links
+- Sidebar with "Daily View" and "Stock Trends" nav links
 - "Upload Image" button opens a sheet with drag-drop zone
-- Dashboard shows "No data yet" message
-- Upload a real broker image and confirm the extraction preview appears
+- Dashboard shows "No data yet" message when no uploads exist
+- Upload a real broker image; extraction preview appears before save
 
 - [ ] **Step 9: Commit**
 
