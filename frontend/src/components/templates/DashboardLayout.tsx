@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { BarChart2, TrendingUp, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ const NAV_ITEMS = [
 
 export function DashboardLayout({ children }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false);
+  const navigate = useNavigate();
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -62,7 +63,10 @@ export function DashboardLayout({ children }: Props) {
                 <SheetTitle>Upload Daily Report</SheetTitle>
               </SheetHeader>
               <div className="mt-4">
-                <UploadPanel onSaved={() => setSheetOpen(false)} />
+                <UploadPanel onSaved={() => {
+                  setSheetOpen(false);
+                  navigate(0);
+                }} />
               </div>
             </SheetContent>
           </Sheet>

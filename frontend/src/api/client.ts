@@ -4,9 +4,10 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, options);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw Object.assign(new Error(err.error ?? res.statusText), {
+    const detail = err.detail ?? err;
+    throw Object.assign(new Error(detail.error ?? res.statusText), {
       status: res.status,
-      detail: err,
+      detail: detail,
     });
   }
   return res.json();
