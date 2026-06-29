@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from sqlalchemy.orm import Session
 
@@ -6,6 +8,8 @@ from db import models
 from schemas import ExtractionPreview
 import services.vision as vision_service
 from services.extractor import parse_extraction, ParseError, PROMPT
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/upload")
 
@@ -21,6 +25,7 @@ async def upload_image(file: UploadFile = File(...)):
     try:
         raw = await vision_service.call_vision_api(image_bytes, PROMPT)
     except Exception:
+        logger.exception("Vision API call failed")
         raise HTTPException(status_code=503, detail={"error": "vision_unavailable"})
 
     try:
