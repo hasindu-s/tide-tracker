@@ -20,15 +20,11 @@ async def call_vision_api(image_bytes: bytes, prompt: str) -> str:
         "messages": [
             {
                 "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
-                    },
-                ],
+                "content": prompt,
+                "images": [image_b64],
             }
         ],
+        "stream": False,
     }
 
     headers = {}
@@ -37,9 +33,9 @@ async def call_vision_api(image_bytes: bytes, prompt: str) -> str:
 
     async with httpx.AsyncClient(timeout=60.0) as client:
         try:
-            response = await client.post(f"{api_url}/chat/completions", json=payload, headers=headers)
+            response = await client.post(f"{api_url}/chat", json=payload, headers=headers)
             response.raise_for_status()
-            return response.json()["choices"][0]["message"]["content"]
+            return response.json()["message"]["content"]
         except Exception:
             logger.exception(
                 "Ollama API request failed (url=%s, model=%s)", api_url, model
