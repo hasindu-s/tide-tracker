@@ -37,7 +37,7 @@ async def call_vision_api(image_bytes: bytes, prompt: str) -> str:
 
     async with httpx.AsyncClient(timeout=60.0) as client:
         try:
-            response = await client.post(f"{api_url}/chat", json=payload, headers=headers)
+            response = await client.post(f"{api_url}/chat/completions", json=payload, headers=headers)
             response.raise_for_status()
             return response.json()["choices"][0]["message"]["content"]
         except Exception:
