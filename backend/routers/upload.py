@@ -7,10 +7,10 @@ from schemas import ExtractionPreview
 import services.vision as vision_service
 from services.extractor import parse_extraction, ParseError, PROMPT
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api/upload")
 
 
-@router.post("/upload", response_model=ExtractionPreview)
+@router.post("", response_model=ExtractionPreview)
 async def upload_image(file: UploadFile = File(...)):
     """Call Ollama vision API, return extraction preview. Does NOT write to DB."""
     if not file.content_type or not file.content_type.startswith("image/"):
@@ -37,7 +37,7 @@ async def upload_image(file: UploadFile = File(...)):
     )
 
 
-@router.post("/upload/confirm", status_code=201)
+@router.post("/confirm", status_code=201)
 def confirm_upload(preview: ExtractionPreview, db: Session = Depends(get_session)):
     """Save a confirmed extraction preview to the database."""
     existing = db.query(models.TradingDay).filter_by(date=preview.date).first()
